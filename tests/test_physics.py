@@ -65,3 +65,10 @@ def test_deeper_needs_more_dose():
     a = evaluate(bulk("Si"), buried_line(50), 20, n=4000)
     b = evaluate(bulk("Si"), buried_line(300), 20, n=4000)
     assert a.n_min < b.n_min
+
+
+def test_crb_scales_with_dose():
+    from bse_sim.precision import crb
+    xs = np.arange(-100, 101, 10.0)
+    eta = 0.2 + 0.2 * np.exp(-xs**2 / 800)
+    assert abs(crb(xs, eta, 100) / crb(xs, eta, 10000) - 10) < 1e-9

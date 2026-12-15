@@ -25,6 +25,7 @@ python -m pytest tests            # physics checks, ~5 s
 PYTHONPATH=. python scripts/validate.py              # yield vs Z, range vs energy
 PYTHONPATH=. python scripts/linescan_buried_line.py  # W line in Si, 4 depths x 4 energies
 PYTHONPATH=. python scripts/detectability_map.py     # energy x depth maps, ~6 min (--quick: ~1 min)
+PYTHONPATH=. python scripts/edge_precision.py         # line position precision, ~2 min
 PYTHONPATH=. python scripts/calibrate.py             # refit heavy-element screening factors
 ```
 
@@ -82,11 +83,26 @@ The white line marks the best energy at each depth.
   so a real one needs proportionally more.
 - The filter is picked as the best of 19 windows, which biases it slightly optimistic.
 
+## Position precision (overlay-style metrology)
+
+![precision](results/figures/precision.png)
+
+How precisely a line scan locates a buried line, from the Cramer-Rao bound on its
+position with 1000 electrons per 10 nm pixel (`bse_sim/precision.py`). Crosses are
+fits to 300 simulated noisy scans; they agree with the bound within ~20%, the residual
+coming from the 10 nm template sampling.
+
+- A W line 25 nm down is placed to ~0.6 nm, 100 nm down to ~1.1 nm, 300 nm down to ~5 nm.
+- The best energy for precision is close to the best energy for detection; going higher
+  blurs the edges and loses precision.
+- Cu in SiO2 is 1.5-3x worse than W in Si at the same dose.
+- Precision scales as 1/sqrt(dose): 4x the dose halves sigma.
+
 ## Plan
 
 1. Scenario and simulator (day 1) - done
 2. Detectability maps: contrast-to-noise vs energy, depth, size and dose; minimum dose for
-   Rose-criterion detection - done; edge-position precision (day 2)
+   Rose-criterion detection; edge-position precision (day 2) - done
 3. Interactive demo and writeup (day 3)
 
 ## Limits
