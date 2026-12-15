@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seeing buried structures with backscattered electrons</title>
+<style>
+  :root {
+    --bg: #fafaf7; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3dc;
+    --accent: #2f6db5; --good: #2e7d4f; --bad: #b3412f; --fe: #c58b2b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 64px; }
+  header h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+  header p { margin: 0; color: var(--muted); max-width: 820px; }
+  h2 { font-size: 19px; margin: 40px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 14px; max-width: 820px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 22px;
+              margin-top: 20px; }
+  .controls label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+                    color: var(--muted); margin-bottom: 4px; }
+  .controls output { float: right; font-variant-numeric: tabular-nums; color: var(--ink);
+                     text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; }
+  input[type=range], select, input[type=number] { width: 100%; }
+  select, input[type=number] { font: inherit; padding: 5px 6px; border: 1px solid var(--line);
+                               border-radius: 6px; background: #fff; }
+  input[type=range] { accent-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel-title { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+  .panel-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  canvas, svg { display: block; width: 100%; height: auto; }
+  canvas.sem { image-rendering: pixelated; border-radius: 4px; background: #000; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .v small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .verdict.ok { color: var(--good); } .verdict.no { color: var(--bad); }
+  .advice { margin-top: 12px; padding: 12px 14px; border-left: 3px solid var(--accent);
+            background: #eef3fa; border-radius: 0 8px 8px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  tr.best td { background: #eef3fa; font-weight: 600; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+  .imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .imgs { grid-template-columns: 1fr; } }
+  .imgs img { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #loading { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Seeing buried structures with backscattered electrons</h1>
+  <p>A Monte Carlo electron simulator answers a practical question for subsurface SEM metrology:
+     <b>at what beam energy and dose can you see a metal line buried inside a chip, and how precisely can you locate it?</b>
+     Every number on this page comes from simulated electron trajectories.
+     Code: <a href="https://github.com/prathampatil/buried-bse">github.com/prathampatil/buried-bse</a>.</p>
+</header>
+
+<p id="loading">Loading simulation data…</p>
+
+<section id="explore" hidden>
+  <h2>1. Image a buried line</h2>
+  <p class="sub">Pick a structure, then change the beam. The image is a simulated BSE micrograph with real shot noise at the dose you choose.</p>
+
+  <div class="card controls">
+    <div><label for="scenario">Structure</label><select id="scenario"></select></div>
+    <div><label for="energy">Beam energy <output id="energyOut"></output></label><input id="energy" type="range" min="0" step="1"></div>
+    <div><label for="depth">Depth of line top <output id="depthOut"></output></label><input id="depth" type="range" min="0" step="1"></div>
+    <div><label for="dose">Electrons per pixel <output id="doseOut"></output></label><input id="dose" type="range" min="1" max="6" step="0.05" value="3"></div>
+    <div><label for="current">Beam current (nA)</label><input id="current" type="number" min="0.01" step="0.1" value="1"></div>
+    <div><label for="eff">Detector efficiency <output id="effOut"></output></label><input id="eff" type="range" min="0.05" max="1" step="0.05" value="0.5"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Contrast</div><div class="v" id="sContrast"></div></div>
+    <div class="stat"><div class="k">Contrast-to-noise at this dose</div><div class="v" id="sCnr"></div></div>
+    <div class="stat"><div class="k">Visible? (Rose criterion, CNR ≥ 5)</div><div class="v verdict" id="sVerdict"></div></div>
+    <div class="stat"><div class="k">Dwell time per pixel</div><div class="v" id="sDwell"></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <p class="panel-title">Simulated BSE image (500 nm field of view)</p>
+      <canvas id="sem" class="sem" width="250" height="140"></canvas>
+      <p class="panel-note">Auto brightness and contrast, as on a microscope. <a href="#" id="reroll">New noise</a></p>
+      <p class="panel-title" style="margin-top:14px">Line scan</p>
+      <svg id="scan" viewBox="0 0 520 220"></svg>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--accent)"></span>Noise-free yield</span>
+        <span><span class="sw" style="background:#999"></span>One noisy scan</span>
+        <span><span class="sw" style="background:#f2e3c4"></span>Where the line is</span>
+      </div>
+    </div>
+    <div class="card">
+      <p class="panel-title">Electron trajectories (side view)</p>
+      <canvas id="traj" width="520" height="460"></canvas>
+      <p class="panel-note" id="trajNote"></p>
+      <div class="legend">
+        <span><span class="sw" style="background:#d1572f"></span>Backscattered</span>
+        <span><span class="sw" style="background:#6d8fb8"></span>Absorbed</span>
+        <span><span class="sw" style="background:var(--fe)"></span>Buried line</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>2. Let the simulator choose the settings</h2>
+  <p class="sub">For the structure and depth above, every beam energy is tried. The best one needs the shortest dwell time to make the line visible, at your beam current and detector efficiency.</p>
+  <div class="card">
+    <div class="advice" id="advice"></div>
+    <table id="adviceTable" style="margin-top:12px"></table>
+  </div>
+
+  <h2>3. Detectability map</h2>
+  <p class="sub">Electrons per pixel needed to see a 50×50 nm line (ideal detector, CNR = 5), for every energy and depth. White dots mark the best energy at each depth; the ring marks your current choice where the grids overlap.</p>
+  <div class="grid">
+    <div class="card"><p class="panel-title">W line in Si</p><canvas id="mapW" width="520" height="420"></canvas></div>
+    <div class="card"><p class="panel-title">Cu line in SiO₂</p><canvas id="mapCu" width="520" height="420"></canvas></div>
+  </div>
+
+  <h2>4. How it works and how far to trust it</h2>
+  <div class="card">
+    <p style="margin-top:0">Each electron is followed through the sample one elastic collision at a time
+    (screened Rutherford scattering, after Joy 1995) and slows down continuously (Bethe stopping power with the
+    Joy–Luo correction). Samples are stacks of layers with buried boxes. The screening is calibrated per element
+    so that bulk backscatter yields match experiment within about 2% at 10–30 keV. The deepest electrons reach
+    80–95% of the Kanaya–Okayama range.</p>
+    <p>Detection uses Poisson statistics on the counted BSE, and the Rose criterion: a feature is visible when its
+    contrast-to-noise ratio reaches 5. Feature and background runs share random numbers electron by electron,
+    so tiny contrasts from deep features are measured with little Monte Carlo noise.</p>
+    <p style="margin-bottom:0"><b>Not modelled:</b> crystal channeling, secondary electrons, charging, detector
+    geometry (an efficiency factor stands in for it), and sample tilt. Line profiles on this page use 2,000
+    electrons per beam position; the maps use 20,000.</p>
+  </div>
+  <div class="imgs" style="margin-top:16px">
+    <img src="img/validation.png" alt="Simulated backscatter yields compared with experiment, and penetration depth compared with the Kanaya-Okayama range">
+    <img src="img/precision.png" alt="Precision of the line position measurement against beam energy">
+  </div>
+</section>
+
+<footer>MIC Hackathon 3, December 2026. All code and data are open: <a href="https://github.com/prathampatil/buried-bse">github.com/prathampatil/buried-bse</a>.</footer>
+</main>
+
+<script>
+"use strict";
+const E_CHARGE = 1.602176634e-19;
+const $ = id => document.getElementById(id);
+let P, T, TR, SIG;       // profiles, tables, trajectories, paired significance
+let noiseSeed = 1;
+
+// ---------- helpers
+function fmtN(n) {
+  if (!isFinite(n)) return "—";
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + " M";
+  if (n >= 1e4) return Math.round(n / 1e3) + " k";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + " k";
+  return Math.round(n).toString();
+}
+function fmtTime(s) {
+  if (!isFinite(s)) return "—";
+  const r = v => String(Number(v.toPrecision(2)));
+  if (s < 1e-6) return r(s * 1e9) + " ns";
+  if (s < 1e-3) return r(s * 1e6) + " µs";
+  if (s < 1) return r(s * 1e3) + " ms";
+  return r(s) + " s";
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function poisson(mean, rnd) {
+  if (mean < 30) {
+    const L = Math.exp(-mean); let k = 0, p = 1;
+    do { k++; p *= rnd(); } while (p > L);
+    return k - 1;
+  }
+  const u = 1 - rnd(), v = rnd();
+  const z = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  return Math.max(0, Math.round(mean + Math.sqrt(mean) * z));
+}
+// viridis-like ramp, reversed so that "easy" (few electrons) is bright
+const VIR = ["#fde725","#b5de2b","#6ece58","#35b779","#1f9e89","#26828e","#31688e","#3e4989","#482878","#440154"];
+function ramp(t) {
+  t = Math.min(1, Math.max(0, t)) * (VIR.length - 1);
+  const i = Math.min(VIR.length - 2, Math.floor(t)), f = t - i;
+  const a = VIR[i], b = VIR[i + 1];
+  const c = k => Math.round(parseInt(a.substr(k, 2), 16) * (1 - f) + parseInt(b.substr(k, 2), 16) * f);
+  return `rgb(${c(1)},${c(3)},${c(5)})`;
+}
+
+// ---------- state
+function state() {
+  const sc = P.scenarios[$("scenario").value];
+  const E = P.energies[+$("energy").value];
+  const d = P.depths[+$("depth").value];
+  const N = Math.pow(10, +$("dose").value);
+  const I = Math.max(0.001, +$("current").value || 1);
+  const eff = +$("eff").value;
+  return { key: $("scenario").value, sc, E, d, N, I, eff };
+}
+function profile(sc, E, d) {
+  const half = sc.eta[`${E}|${d}`];
+  const xr = P.x;
+  const xs = [], eta = [];
+  for (let i = xr.length - 1; i > 0; i--) { xs.push(-xr[i]); eta.push(half[i]); }
+  for (let i = 0; i < xr.length; i++) { xs.push(xr[i]); eta.push(half[i]); }
+  return { xs, eta, bg: sc.background[String(E)], sig: SIG[`${$("scenario").value}|${E}|${d}`] };
+}
+function interp(xs, ys, x) {
+  if (x <= xs[0]) return ys[0];
+  if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
+  let i = 0; while (xs[i + 1] < x) i++;
+  const f = (x - xs[i]) / (xs[i + 1] - xs[i]);
+  return ys[i] * (1 - f) + ys[i + 1] * f;
+}
+// detection numbers for a given profile; counted electrons = N * eff * eta
+function detection(pr, N, eff) {
+  const peak = pr.eta[Math.floor(pr.eta.length / 2)];
+  const delta = peak - pr.bg;
+  const resolved = pr.sig >= 3;  // contrast at least 3 Monte Carlo standard errors
+  const cnr = resolved ? Math.abs(delta) * Math.sqrt(N * eff / pr.bg) : 0;
+  const nMin = resolved ? 25 * pr.bg / (delta * delta) / eff : Infinity;
+  return { delta, contrast: delta / pr.bg, cnr, nMin, resolved };
+}
+
+// ---------- drawing
+function drawSem(st, pr) {
+  const cv = $("sem"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const rnd = mulberry32(noiseSeed * 7919 + 17);
+  const mean = new Float64Array(W);
+  for (let i = 0; i < W; i++) mean[i] = interp(pr.xs, pr.eta, -250 + (i + 0.5) * 500 / W);
+  const counted = st.N * st.eff;
+  const vals = new Float64Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) vals[j * W + i] = poisson(counted * mean[i], rnd);
+  const sorted = Array.from(vals).sort((a, b) => a - b);
+  const lo = sorted[Math.floor(0.005 * sorted.length)], hi = sorted[Math.floor(0.995 * sorted.length)];
+  const img = ctx.createImageData(W, H);
+  for (let k = 0; k < W * H; k++) {
+    const g = Math.max(0, Math.min(255, Math.round(255 * (vals[k] - lo) / Math.max(1e-9, hi - lo))));
+    img.data[4 * k] = img.data[4 * k + 1] = img.data[4 * k + 2] = g; img.data[4 * k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return { vals, W, H };
+}
+
+function drawScan(st, pr, sem) {
+  const svg = $("scan");
+  const W = 520, H = 220, m = { l: 48, r: 10, t: 10, b: 34 };
+  const counted = st.N * st.eff;
+  // one noisy scan: the middle row of the image, as yield
+  const row = Math.floor(sem.H / 2);
+  const noisy = [];
+  for (let i = 0; i < sem.W; i += 2) noisy.push([-250 + (i + 0.5) * 500 / sem.W, sem.vals[row * sem.W + i] / counted]);
+  const ys = pr.eta.concat(noisy.map(p => p[1]));
+  let ymin = Math.min(...pr.eta), ymax = Math.max(...pr.eta);
+  const spread = Math.max(...ys) - Math.min(...ys);
+  const pad = Math.max(0.01, (ymax - ymin) * 0.15);
+  ymin = Math.max(0, Math.min(ymin - pad, Math.min(...noisy.map(p => p[1])) ));
+  ymax = Math.max(ymax + pad, Math.min(Math.max(...noisy.map(p => p[1])), ymax + 3 * spread));
+  const X = x => m.l + (x + 250) / 500 * (W - m.l - m.r);
+  const Y = y => H - m.b - (y - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  const w = st.sc.width;
+  let s = `<rect x="${X(-w / 2)}" y="${m.t}" width="${X(w / 2) - X(-w / 2)}" height="${H - m.t - m.b}" fill="#f2e3c4"/>`;
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) {
+    const y = ymin + (ymax - ymin) * k / ticks;
+    s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(y)}" y2="${Y(y)}" stroke="#eee"/>`;
+    s += `<text x="${m.l - 6}" y="${Y(y) + 4}" font-size="11" text-anchor="end" fill="#6b6b66">${y.toFixed(3)}</text>`;
+  }
+  for (const x of [-200, -100, 0, 100, 200]) {
+    s += `<text x="${X(x)}" y="${H - m.b + 16}" font-size="11" text-anchor="middle" fill="#6b6b66">${x}</text>`;
+  }
+  s += `<text x="${(W + m.l) / 2}" y="${H - 4}" font-size="11" text-anchor="middle" fill="#6b6b66">Beam position (nm)</text>`;
+  s += `<text transform="translate(12 ${(H - m.b) / 2}) rotate(-90)" font-size="11" text-anchor="middle" fill="#6b6b66">BSE yield η</text>`;
+  s += `<polyline fill="none" stroke="#999" stroke-width="1" points="${noisy.map(p => `${X(p[0]).toFixed(1)},${Y(Math.min(ymax, Math.max(ymin, p[1]))).toFixed(1)}`).join(" ")}"/>`;
+  s += `<polyline fill="none" stroke="#2f6db5" stroke-width="2.2" points="${pr.xs.map((x, i) => `${X(x).toFixed(1)},${Y(pr.eta[i]).toFixed(1)}`).join(" ")}"/>`;
+  svg.innerHTML = s;
+}
+
+function nearest(arr, v) { return arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); }
+
+function drawTraj(st) {
+  const cv = $("traj"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  const baseKey = st.key === "W_Si_20" ? "W_Si_20" : st.key;
+  const E = nearest([5, 10, 20, 30], st.E), d = nearest([25, 100, 300], st.d);
+  const data = TR[`${baseKey}|${E}|${d}`];
+  // field of view: fit the deepest path
+  let zmax = 100;
+  for (const p of data.paths) for (const q of p) zmax = Math.max(zmax, q[1]);
+  zmax = Math.max(zmax * 1.05, d + st.sc.width + 50);
+  const span = zmax * (W / H);
+  const X = x => W / 2 + x / span * W;
+  const Y = z => 20 + z / zmax * (H - 30);
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = st.sc.matrix === "Si" ? "#eef0f3" : "#f1f3ec";
+  ctx.fillRect(0, Y(0), W, H - Y(0));
+  ctx.fillStyle = "#c58b2b";
+  const w = st.sc.width;
+  ctx.fillRect(X(-w / 2), Y(d), Math.max(2, X(w / 2) - X(-w / 2)), Math.max(2, Y(d + w) - Y(d)));
+  ctx.strokeStyle = "#999"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, Y(0)); ctx.lineTo(W, Y(0)); ctx.stroke();
+  data.paths.forEach((p, k) => {
+    ctx.strokeStyle = data.bse[k] ? "rgba(209,87,47,0.75)" : "rgba(109,143,184,0.55)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    p.forEach((q, i) => { const x = X(q[0]), y = Y(Math.max(-zmax * 0.03, q[1])); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+  });
+  // incoming beam
+  ctx.strokeStyle = "#1d1d1b"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(X(0), 0); ctx.lineTo(X(0), Y(0)); ctx.stroke();
+  // scale bar
+  const nice = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+  const bar = nice.find(b => b / span * W > 60) || 5000;
+  ctx.fillStyle = "#1d1d1b"; ctx.fillRect(W - 20 - bar / span * W, H - 14, bar / span * W, 3);
+  ctx.font = "11px sans-serif"; ctx.textAlign = "right";
+  ctx.fillText(bar >= 1000 ? `${bar / 1000} µm` : `${bar} nm`, W - 20, H - 18);
+  const nB = data.bse.filter(Boolean).length;
+  $("trajNote").textContent = `${data.paths.length} electrons at ${E} keV, line ${d} nm deep` +
+    (E !== st.E || d !== st.d ? " (nearest precomputed case)" : "") + `. ${nB} backscattered.`;
+}
+
+function drawMap(canvasId, rows, st, scenarioMatch) {
+  const cv = $(canvasId), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, m = { l: 56, r: 12, t: 8, b: 40 };
+  const Es = [...new Set(rows.map(r => r.E_keV))].sort((a, b) => a - b);
+  const Ds = [...new Set(rows.map(r => r.depth_nm))].sort((a, b) => a - b);
+  const cw = (W - m.l - m.r) / Es.length, ch = (H - m.t - m.b) / Ds.length;
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = "11px sans-serif"; ctx.fillStyle = "#6b6b66";
+  const lo = 1, hi = 6;
+  for (const r of rows) {
+    const i = Es.indexOf(r.E_keV), j = Ds.indexOf(r.depth_nm);
+    const x = m.l + i * cw, y = m.t + j * ch;
+    if (r.n_min == null || r.n_min > 1e6) {
+      ctx.fillStyle = "#f3f2ee"; ctx.fillRect(x, y, cw - 1, ch - 1);
+      ctx.strokeStyle = "#d8d6cf"; ctx.beginPath();
+      for (let k = -ch; k < cw; k += 7) { ctx.moveTo(x + k, y + ch - 1); ctx.lineTo(x + k + ch, y); }
+      ctx.save(); ctx.rect(x, y, cw - 1, ch - 1); ctx.clip(); ctx.stroke(); ctx.restore();
+    } else {
+      const t = (Math.log10(r.n_min) - lo) / (hi - lo);
+      ctx.fillStyle = ramp(t); ctx.fillRect(x, y, cw - 1, ch - 1);
+      ctx.fillStyle = t > 0.55 ? "#fff" : "#1d1d1b"; ctx.textAlign = "center";
+      ctx.fillText(fmtN(r.n_min), x + cw / 2, y + ch / 2 + 4);
+    }
+  }
+  // best energy per depth
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#1d1d1b";
+  for (const d of Ds) {
+    const sel = rows.filter(r => r.depth_nm === d && r.n_min != null);
+    if (!sel.length) continue;
+    const b = sel.reduce((a, c) => c.n_min < a.n_min ? c : a);
+    const x = m.l + (Es.indexOf(b.E_keV) + 0.5) * cw, y = m.t + (Ds.indexOf(d) + 0.5) * ch;
+    ctx.beginPath(); ctx.arc(x + cw * 0.36, y - ch * 0.22, 3.2, 0, 7); ctx.fill(); ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (scenarioMatch && Es.includes(st.E) && Ds.includes(st.d)) {
+    const x = m.l + Es.indexOf(st.E) * cw, y = m.t + Ds.indexOf(st.d) * ch;
+    ctx.strokeStyle = "#d1572f"; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, cw - 4, ch - 4);
+  }
+  ctx.fillStyle = "#6b6b66"; ctx.textAlign = "center";
+  Es.forEach((e, i) => ctx.fillText(e, m.l + (i + 0.5) * cw, H - m.b + 15));
+  ctx.fillText("Beam energy (keV)", (W + m.l) / 2, H - 6);
+  ctx.textAlign = "right";
+  Ds.forEach((d, j) => ctx.fillText(d, m.l - 6, m.t + (j + 0.5) * ch + 4));
+  ctx.save(); ctx.translate(12, (H - m.b) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center";
+  ctx.fillText("Depth (nm)", 0, 0); ctx.restore();
+}
+
+function advise(st) {
+  const rows = P.energies.map(E => {
+    const pr = profile(st.sc, E, st.d);
+    const det = detection(pr, st.N, st.eff);
+    const dwell = det.nMin * E_CHARGE / (st.I * 1e-9);
+    return { E, contrast: det.contrast, nMin: det.nMin, dwell, resolved: det.resolved };
+  });
+  const ok = rows.filter(r => isFinite(r.nMin));
+  const best = ok.length ? ok.reduce((a, b) => b.nMin < a.nMin ? b : a) : null;
+  $("advice").innerHTML = best
+    ? `For a <b>${st.sc.label}</b> with its top <b>${st.d} nm</b> down: use <b>${best.E} keV</b> and about
+       <b>${fmtN(best.nMin)}</b> electrons per pixel, which is <b>${fmtTime(best.dwell)}</b> per pixel at ${st.I} nA
+       with a ${Math.round(st.eff * 100)}% efficient detector. A 512×512 image then takes ${fmtTime(best.dwell * 512 * 512)}.`
+    : `A <b>${st.sc.label}</b> ${st.d} nm down is not detectable at any energy in this set (contrast below the simulation's precision).`;
+  let h = "<tr><th>Beam energy</th><th>Contrast</th><th>Electrons / pixel needed</th><th>Dwell / pixel</th></tr>";
+  for (const r of rows) {
+    h += `<tr class="${best && r.E === best.E ? "best" : ""}"><td>${r.E} keV</td>
+      <td>${r.resolved ? (100 * r.contrast).toFixed(1) + "%" : "not resolved"}</td>
+      <td>${fmtN(r.nMin)}</td><td>${fmtTime(r.dwell)}</td></tr>`;
+  }
+  $("adviceTable").innerHTML = h;
+}
+
+function update() {
+  const st = state();
+  $("energyOut").textContent = `${st.E} keV`;
+  $("depthOut").textContent = `${st.d} nm`;
+  $("doseOut").textContent = fmtN(st.N);
+  $("effOut").textContent = `${Math.round(st.eff * 100)}%`;
+  const pr = profile(st.sc, st.E, st.d);
+  const det = detection(pr, st.N, st.eff);
+  $("sContrast").innerHTML = det.resolved ? `${(100 * det.contrast).toFixed(1)}<small>%</small>` : `≈ 0`;
+  $("sCnr").textContent = det.cnr.toFixed(1);
+  const v = $("sVerdict");
+  v.textContent = det.cnr >= 5 ? "Yes" : det.resolved ? `No — needs ${fmtN(det.nMin)} e⁻/px` : "No — out of reach";
+  v.className = "v verdict " + (det.cnr >= 5 ? "ok" : "no");
+  $("sDwell").textContent = fmtTime(st.N * E_CHARGE / (st.I * 1e-9));
+  const sem = drawSem(st, pr);
+  drawScan(st, pr, sem);
+  drawTraj(st);
+  advise(st);
+  drawMap("mapW", T.detect_W_in_Si, st, st.key === "W_Si_50");
+  drawMap("mapCu", T.detect_Cu_in_SiO2, st, st.key === "Cu_SiO2_50");
+}
+
+async function init() {
+  [P, T, TR, SIG] = await Promise.all(["data/profiles.json", "data/tables.json", "data/trajectories.json",
+    "data/significance.json"]
+    .map(u => fetch(u).then(r => r.json())));
+  const sel = $("scenario");
+  for (const [k, s] of Object.entries(P.scenarios)) sel.add(new Option(s.label, k));
+  $("energy").max = P.energies.length - 1; $("energy").value = P.energies.indexOf(10);
+  $("depth").max = P.depths.length - 1; $("depth").value = P.depths.indexOf(100);
+  for (const id of ["scenario", "energy", "depth", "dose", "current", "eff"]) $(id).addEventListener("input", update);
+  $("reroll").addEventListener("click", e => { e.preventDefault(); noiseSeed++; update(); });
+  $("loading").hidden = true; $("explore").hidden = false;
+  update();
+}
+init().catch(err => { $("loading").textContent = "Could not load data: " + err; });
+</script>
+</body>
+</html>

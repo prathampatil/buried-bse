@@ -4,6 +4,19 @@ A small Monte Carlo simulator for backscattered electron (BSE) imaging of featur
 inside chips. It answers one question: at what beam energy and dose can you detect a feature
 at a given depth? Built for MIC Hackathon 3 (December 2026).
 
+## Interactive demo
+
+`docs/index.html` is a static page (no server needed): pick a buried structure, beam energy,
+depth and dose, and see a simulated BSE image with shot noise, the line scan, electron
+trajectories, the settings advisor and the detectability maps. Host it with GitHub Pages
+from the `docs/` folder. To view it locally:
+
+```bash
+cd docs && python -m http.server 8000   # then open http://localhost:8000
+```
+
+Regenerate its data from the repo root with `PYTHONPATH=. python scripts/build_demo_data.py` (~25 min).
+
 ## What it does
 
 - Single-scattering Monte Carlo of electron trajectories (screened Rutherford elastic
@@ -132,7 +145,7 @@ coming from the 10 nm template sampling.
 1. Scenario and simulator (day 1) - done
 2. Detectability maps: contrast-to-noise vs energy, depth, size and dose; minimum dose for
    Rose-criterion detection; edge-position precision; settings advisor (day 2) - done
-3. Interactive demo and writeup (day 3)
+3. Interactive demo (docs/) - done; writeup (day 3)
 
 ## Limits
 

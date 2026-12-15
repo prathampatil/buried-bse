@@ -46,7 +46,7 @@ def _material_at(x, y, z, layer_top, layer_mat, box, box_mat):
 @njit(cache=True, parallel=True)
 def _transport(E0, x0, y0, n, tilt, e_cut, max_step, seed,
                layer_top, layer_mat, box, box_mat,
-               nel, Z, A, count, rho, M, ascale):
+               nel, Z, A, count, rho, M, ascale, path, path_len):
     out_E = np.full(n, -1.0)       # exit energy of backscattered electrons, -1 if absorbed
     out_x = np.zeros(n)            # exit point on the surface
     out_y = np.zeros(n)
@@ -55,20 +55,24 @@ def _transport(E0, x0, y0, n, tilt, e_cut, max_step, seed,
     for i in prange(n):
         _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
                       layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M, ascale,
-                      out_E, out_x, out_y, out_cz, out_zmax)
+                      out_E, out_x, out_y, out_cz, out_zmax, path, path_len)
     return out_E, out_x, out_y, out_cz, out_zmax
 
 
 @njit(cache=True)
 def _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
                   layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M, ascale,
-                  out_E, out_x, out_y, out_cz, out_zmax):
+                  out_E, out_x, out_y, out_cz, out_zmax, path, path_len):
     np.random.seed(seed + i * 7919)
     sig = np.zeros(3)
     x, y, z = x0, y0, 0.0
     cx, cy, cz = math.sin(tilt), 0.0, math.cos(tilt)
     E = E0
     zmax = 0.0
+    rec = i < path.shape[0]
+    if rec:
+        path[i, 0, 0], path[i, 0, 1] = x, z
+        path_len[i] = 1
     while True:
         m = _material_at(x, y, z, layer_top, layer_mat, box, box_mat)
         # --- elastic cross sections, cm^2 per atom
@@ -106,6 +110,9 @@ def _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
         E -= dEds * step
         if z > zmax:
             zmax = z
+        if rec and path_len[i] < path.shape[1] and (scatter or z < 0.0):
+            path[i, path_len[i], 0], path[i, path_len[i], 1] = x, z
+            path_len[i] += 1
         if z < 0.0:  # left through the surface: backscattered
             out_E[i] = max(E, 0.0)
             # back-project onto z = 0
@@ -179,8 +186,25 @@ def simulate(sample, E0, n=10000, x=0.0, y=0.0, tilt_deg=0.0, e_cut=0.05,
     out = _transport(float(E0), float(x), float(y), int(n), math.radians(tilt_deg),
                      float(e_cut), float(max_step), int(seed),
                      g["layer_top"], g["layer_mat"], g["box"], g["box_mat"],
-                     t["nel"], t["Z"], t["A"], t["count"], t["rho"], t["M"], t["ascale"])
+                     t["nel"], t["Z"], t["A"], t["count"], t["rho"], t["M"], t["ascale"],
+                     np.zeros((0, 1, 2)), np.zeros(0, np.int64))
     return Result(E0, n, *out)
+
+
+def trajectories(sample, E0, n=50, x=0.0, max_points=500, max_step=5.0, seed=1, e_cut=0.05):
+    """Record the (x, z) path of `n` electrons, at each elastic scattering event.
+
+    Returns (list of (k, 2) arrays, exit energies with -1 for absorbed).
+    """
+    g = sample.pack()
+    t = g["materials"]
+    path = np.zeros((n, max_points, 2))
+    path_len = np.zeros(n, np.int64)
+    out = _transport(float(E0), float(x), 0.0, int(n), 0.0, float(e_cut), float(max_step), int(seed),
+                     g["layer_top"], g["layer_mat"], g["box"], g["box_mat"],
+                     t["nel"], t["Z"], t["A"], t["count"], t["rho"], t["M"], t["ascale"],
+                     path, path_len)
+    return [path[i, :path_len[i]] for i in range(n)], out[0]
 
 
 def line_scan(sample, E0, xs, n=5000, y=0.0, seed=1, **kw):
