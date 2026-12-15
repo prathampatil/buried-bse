@@ -4,7 +4,7 @@ A small Monte Carlo simulator for backscattered electron (BSE) imaging of featur
 inside chips. It answers one question: at what beam energy and dose can you detect a feature
 at a given depth? Built for MIC Hackathon 3 (December 2026).
 
-## What it does now (day 1)
+## What it does
 
 - Single-scattering Monte Carlo of electron trajectories (screened Rutherford elastic
   scattering, Joy-Luo stopping power), compiled with numba.
@@ -12,6 +12,10 @@ at a given depth? Built for MIC Hackathon 3 (December 2026).
   with W, Cu, Ta, Au and more.
 - Line scans of BSE yield across a buried feature, with statistical error bars.
 - Energy-filtered yield (`Result.eta(e_min=...)`) for depth-selective BSE.
+- Detectability (`bse_sim.detect.evaluate`): contrast, contrast-to-noise and the minimum
+  electrons per pixel to see a feature (Rose criterion), with and without an energy filter.
+  Background and feature runs share random streams per electron, so tiny contrasts from deep
+  features are measured with low Monte Carlo noise.
 
 ## Quick start
 
@@ -20,6 +24,8 @@ pip install -r requirements.txt
 python -m pytest tests            # physics checks, ~5 s
 PYTHONPATH=. python scripts/validate.py              # yield vs Z, range vs energy
 PYTHONPATH=. python scripts/linescan_buried_line.py  # W line in Si, 4 depths x 4 energies
+PYTHONPATH=. python scripts/detectability_map.py     # energy x depth maps, ~6 min (--quick: ~1 min)
+PYTHONPATH=. python scripts/calibrate.py             # refit heavy-element screening factors
 ```
 
 ```python
@@ -35,10 +41,12 @@ eta, err, _ = line_scan(sample, E0=20, xs=np.arange(-200, 201, 20), n=5000)
 
 ![validation](results/figures/validation.png)
 
-- **BSE yield vs Z**: within ~5% of Reuter's experimental fit for C to Cu. For heavy
-  elements (W, Au) it is about 10-12% high. This is a known limit of the screened
-  Rutherford cross section; Mott cross sections fix it (planned).
-- **Penetration**: the deepest electron reaches 70-95% of the Kanaya-Okayama range,
+- **BSE yield vs Z**: plain screened Rutherford scattering reads 10-12% high for W and Au,
+  a known limit of that model (Mott cross sections are the full fix). The screening
+  parameter is scaled per element (`materials.ALPHA_SCALE`, fitted at 20 keV by
+  `scripts/calibrate.py`) so bulk yields match Reuter's experimental fit within ~2% at
+  10-30 keV, and within ~10% at 5 keV.
+- **Penetration**: the deepest electron reaches 80-95% of the Kanaya-Okayama range,
   as expected (KO is an upper envelope).
 
 ## First result: a 50 nm W line in Si
@@ -51,11 +59,34 @@ eta, err, _ = line_scan(sample, E0=20, xs=np.arange(-200, 201, 20), n=5000)
 - Low energies lose deep features (electrons never get there); high energies lose contrast
   (the signal comes from a larger volume). The best energy grows with depth.
 
+## Detectability maps
+
+![detectability](results/figures/detectability.png)
+
+Minimum electrons per pixel to see a 50x50 nm line at CNR = 5, for every beam energy and depth.
+The white line marks the best energy at each depth.
+
+| Depth | W in Si: best keV, e-/px | Cu in SiO2: best keV, e-/px |
+|---|---|---|
+| 25 nm | 10 keV, 33 | 7.5 keV, 75 |
+| 100 nm | 15 keV, 98 | 10 keV, 300 |
+| 300 nm | 20 keV, 1,100 | 15 keV, 7,100 |
+| 600 nm | 20 keV, 11,000 | 20 keV, 100,000 |
+| 1000 nm | 30 keV, 92,000 | 30 keV, ~1,000,000 |
+
+- The best energy rises with depth: just enough to reach the feature, no more.
+- Cu in SiO2 needs 3-10x the dose of W in Si: Cu/SiO2 has less Z contrast.
+- An energy filter on the BSE detector saves 1.2-2x dose. Shallow features prefer
+  low-loss (high-energy) BSE; at 10 keV a feature 300 nm down prefers the low-energy ones.
+- At 1 nA, 1000 electrons per pixel is 160 ns. These numbers assume an ideal detector,
+  so a real one needs proportionally more.
+- The filter is picked as the best of 19 windows, which biases it slightly optimistic.
+
 ## Plan
 
 1. Scenario and simulator (day 1) - done
 2. Detectability maps: contrast-to-noise vs energy, depth, size and dose; minimum dose for
-   Rose-criterion detection; edge-position precision (day 2)
+   Rose-criterion detection - done; edge-position precision (day 2)
 3. Interactive demo and writeup (day 3)
 
 ## Limits

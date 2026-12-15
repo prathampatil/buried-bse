@@ -41,7 +41,7 @@ class Sample:
                 names.append(obj.material)
         return names
 
-    def pack(self):
+    def pack(self, alpha_scale=None):
         """Arrays for the numba kernel: layer tops/ids, box bounds/ids, material table."""
         names = self.material_names()
         index = {n: i for i, n in enumerate(names)}
@@ -59,7 +59,7 @@ class Sample:
         else:
             box = np.zeros((0, 6))
             box_mat = np.zeros(0, np.int64)
-        table = mats.pack([mats.get(n) for n in names])
+        table = mats.pack([mats.get(n) for n in names], alpha_scale)
         return dict(layer_top=layer_top, layer_mat=layer_mat, box=box, box_mat=box_mat,
                     materials=table, names=names)
 

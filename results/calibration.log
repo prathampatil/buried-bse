@@ -1,0 +1,11 @@
+Al  scale=1.332  target=0.153  calibrated eta=0.153
+Si  scale=1.358  target=0.164  calibrated eta=0.164
+Ti  scale=1.860  target=0.245  calibrated eta=0.247
+Cu  scale=1.983  target=0.302  calibrated eta=0.306
+Ge  scale=1.945  target=0.323  calibrated eta=0.328
+Mo  scale=2.358  target=0.380  calibrated eta=0.381
+Ta  scale=4.449  target=0.474  calibrated eta=0.471
+W   scale=4.254  target=0.476  calibrated eta=0.475
+Pt  scale=4.683  target=0.485  calibrated eta=0.477
+Au  scale=4.653  target=0.487  calibrated eta=0.487
+ALPHA_SCALE = {'Al': 1.332, 'Si': 1.358, 'Ti': 1.86, 'Cu': 1.983, 'Ge': 1.945, 'Mo': 2.358, 'Ta': 4.449, 'W': 4.254, 'Pt': 4.683, 'Au': 4.653}

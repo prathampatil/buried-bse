@@ -46,7 +46,7 @@ def _material_at(x, y, z, layer_top, layer_mat, box, box_mat):
 @njit(cache=True, parallel=True)
 def _transport(E0, x0, y0, n, tilt, e_cut, max_step, seed,
                layer_top, layer_mat, box, box_mat,
-               nel, Z, A, count, rho, M):
+               nel, Z, A, count, rho, M, ascale):
     out_E = np.full(n, -1.0)       # exit energy of backscattered electrons, -1 if absorbed
     out_x = np.zeros(n)            # exit point on the surface
     out_y = np.zeros(n)
@@ -54,14 +54,14 @@ def _transport(E0, x0, y0, n, tilt, e_cut, max_step, seed,
     out_zmax = np.zeros(n)         # deepest point reached
     for i in prange(n):
         _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
-                      layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M,
+                      layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M, ascale,
                       out_E, out_x, out_y, out_cz, out_zmax)
     return out_E, out_x, out_y, out_cz, out_zmax
 
 
 @njit(cache=True)
 def _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
-                  layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M,
+                  layer_top, layer_mat, box, box_mat, nel, Z, A, count, rho, M, ascale,
                   out_E, out_x, out_y, out_cz, out_zmax):
     np.random.seed(seed + i * 7919)
     sig = np.zeros(3)
@@ -75,7 +75,7 @@ def _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
         total = 0.0
         for k in range(nel[m]):
             zk = Z[m, k]
-            alpha = 3.4e-3 * zk ** 0.67 / E
+            alpha = ascale[m, k] * 3.4e-3 * zk ** 0.67 / E
             rel = (E + 511.0) / (E + 1024.0)
             s = 5.21e-21 * (zk * zk) / (E * E) * (4.0 * math.pi / (alpha * (1.0 + alpha))) * rel * rel
             sig[k] = count[m, k] * s
@@ -125,7 +125,7 @@ def _one_electron(i, E0, x0, y0, tilt, e_cut, max_step, seed,
         while acc < r and k < nel[m] - 1:
             k += 1
             acc += sig[k]
-        alpha = 3.4e-3 * Z[m, k] ** 0.67 / E
+        alpha = ascale[m, k] * 3.4e-3 * Z[m, k] ** 0.67 / E
         R = np.random.random()
         cos_t = 1.0 - 2.0 * alpha * R / (1.0 + alpha - R)
         cos_t = min(1.0, max(-1.0, cos_t))
@@ -149,6 +149,7 @@ class Result:
 
     def __init__(self, E0, n, exit_E, exit_x, exit_y, exit_cz, zmax):
         self.E0, self.n = E0, n
+        self.exit_E = exit_E  # per electron, -1 if absorbed (aligned by seed across runs)
         bse = exit_E >= 0
         self.bse_E = exit_E[bse]
         self.bse_x, self.bse_y, self.bse_cz = exit_x[bse], exit_y[bse], exit_cz[bse]
@@ -171,14 +172,14 @@ class Result:
 
 
 def simulate(sample, E0, n=10000, x=0.0, y=0.0, tilt_deg=0.0, e_cut=0.05,
-             max_step=5.0, seed=1):
+             max_step=5.0, seed=1, alpha_scale=None):
     """Fire `n` electrons of energy `E0` keV at (x, y) nm. Returns a Result."""
-    g = sample.pack()
+    g = sample.pack(alpha_scale)
     t = g["materials"]
     out = _transport(float(E0), float(x), float(y), int(n), math.radians(tilt_deg),
                      float(e_cut), float(max_step), int(seed),
                      g["layer_top"], g["layer_mat"], g["box"], g["box_mat"],
-                     t["nel"], t["Z"], t["A"], t["count"], t["rho"], t["M"])
+                     t["nel"], t["Z"], t["A"], t["count"], t["rho"], t["M"], t["ascale"])
     return Result(E0, n, *out)
 
 

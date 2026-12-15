@@ -48,3 +48,20 @@ def test_layered_material_lookup():
     assert s.material_at(0, 0, 50) == "SiO2"
     assert s.material_at(0, 0, 150) == "Si"
     assert s.material_at(0, 0, -1) is None
+
+
+def test_calibrated_heavy_yield():
+    assert abs(simulate(bulk("W"), 20, n=8000).eta() - reuter(74)) < 0.02
+
+
+def test_paired_contrast_out_of_range_is_zero():
+    from bse_sim.detect import evaluate
+    r = evaluate(bulk("Si"), buried_line(1000), 5, n=3000)
+    assert r.delta_eta == 0 and r.n_min == float("inf")
+
+
+def test_deeper_needs_more_dose():
+    from bse_sim.detect import evaluate
+    a = evaluate(bulk("Si"), buried_line(50), 20, n=4000)
+    b = evaluate(bulk("Si"), buried_line(300), 20, n=4000)
+    assert a.n_min < b.n_min

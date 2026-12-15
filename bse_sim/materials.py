@@ -58,6 +58,13 @@ MATERIALS = {
 
 MAX_ELEMENTS = 3
 
+# Per-element multiplier on the screening parameter alpha. The plain screened
+# Rutherford model overestimates backscatter from heavy elements; scaling alpha
+# brings bulk yields in line with experiment (see scripts/calibrate.py).
+# Elements not listed use 1.0.
+ALPHA_SCALE = {'Al': 1.332, 'Si': 1.358, 'Ti': 1.86, 'Cu': 1.983, 'Ge': 1.945, 'Mo': 2.358,
+               'Ta': 4.449, 'W': 4.254, 'Pt': 4.683, 'Au': 4.653}
+
 
 def get(name):
     if isinstance(name, Material):
@@ -68,7 +75,7 @@ def get(name):
         raise KeyError(f"Unknown material {name!r}; known: {sorted(MATERIALS)}") from None
 
 
-def pack(materials):
+def pack(materials, alpha_scale=None):
     """Pack a list of Materials into arrays used by the Monte Carlo kernel.
 
     Returns a dict of numpy arrays indexed [material, element-slot].
@@ -80,6 +87,7 @@ def pack(materials):
     count = np.zeros((n, MAX_ELEMENTS))
     rho = np.zeros(n)
     M = np.zeros(n)  # formula mass, g/mol
+    ascale = np.ones((n, MAX_ELEMENTS))
     for i, m in enumerate(materials):
         m = get(m)
         if len(m.composition) > MAX_ELEMENTS:
@@ -89,5 +97,6 @@ def pack(materials):
         for k, (sym, cnt) in enumerate(m.composition):
             z, a = ELEMENTS[sym]
             Z[i, k], A[i, k], count[i, k] = z, a, cnt
+            ascale[i, k] = alpha_scale.get(sym, 1.0) if alpha_scale is not None else ALPHA_SCALE.get(sym, 1.0)
             M[i] += cnt * a
-    return dict(nel=nel, Z=Z, A=A, count=count, rho=rho, M=M)
+    return dict(nel=nel, Z=Z, A=A, count=count, rho=rho, M=M, ascale=ascale)
