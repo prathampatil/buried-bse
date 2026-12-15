@@ -26,6 +26,7 @@ PYTHONPATH=. python scripts/validate.py              # yield vs Z, range vs ener
 PYTHONPATH=. python scripts/linescan_buried_line.py  # W line in Si, 4 depths x 4 energies
 PYTHONPATH=. python scripts/detectability_map.py     # energy x depth maps, ~6 min (--quick: ~1 min)
 PYTHONPATH=. python scripts/edge_precision.py         # line position precision, ~2 min
+PYTHONPATH=. python scripts/size_sweep.py             # 10-100 nm lines, ~1 min
 PYTHONPATH=. python scripts/calibrate.py             # refit heavy-element screening factors
 ```
 
@@ -83,6 +84,34 @@ The white line marks the best energy at each depth.
   so a real one needs proportionally more.
 - The filter is picked as the best of 19 windows, which biases it slightly optimistic.
 
+## Feature size
+
+![size](results/figures/size_sweep.png)
+
+Square W lines in Si, 10-100 nm. Dose needed scales steeply with size once the
+feature is deep: at 300 nm depth a 10 nm line needs ~400,000 electrons per pixel, a
+100 nm line only ~170. Smaller features also favour lower energies, because a smaller
+interaction volume keeps the contrast up.
+
+| Depth | 10 nm | 20 nm | 50 nm | 100 nm |
+|---|---|---|---|---|
+| 25 nm | 5 keV, 180 | 7.5 keV, 68 | 10 keV, 32 | 15 keV, 26 |
+| 100 nm | 15 keV, 6,500 | 10 keV, 760 | 10 keV, 98 | 15 keV, 36 |
+| 300 nm | 15 keV, 400,000 | 20 keV, 26,000 | 20 keV, 1,100 | 20 keV, 170 |
+
+## Settings advisor
+
+The simulator as a digital twin that picks imaging settings before you image:
+
+```bash
+PYTHONPATH=. python scripts/recommend.py --depth 200 --width 30 --line W --matrix Si --current 0.5 --efficiency 0.3
+# Use 20 keV, accept BSE between 14.0 and 20.0 keV, dwell 996 ns/px (no filter: 1.75e+03 ns/px). Contrast +30.4%.
+```
+
+It tries each beam energy, picks the one with the shortest dwell for CNR = 5, and
+suggests a BSE energy window. `--efficiency` accounts for a real detector counting only
+part of the BSE.
+
 ## Position precision (overlay-style metrology)
 
 ![precision](results/figures/precision.png)
@@ -102,7 +131,7 @@ coming from the 10 nm template sampling.
 
 1. Scenario and simulator (day 1) - done
 2. Detectability maps: contrast-to-noise vs energy, depth, size and dose; minimum dose for
-   Rose-criterion detection; edge-position precision (day 2) - done
+   Rose-criterion detection; edge-position precision; settings advisor (day 2) - done
 3. Interactive demo and writeup (day 3)
 
 ## Limits

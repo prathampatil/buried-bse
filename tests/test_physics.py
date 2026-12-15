@@ -72,3 +72,10 @@ def test_crb_scales_with_dose():
     xs = np.arange(-100, 101, 10.0)
     eta = 0.2 + 0.2 * np.exp(-xs**2 / 800)
     assert abs(crb(xs, eta, 100) / crb(xs, eta, 10000) - 10) < 1e-9
+
+
+def test_recommender_picks_reachable_energy():
+    from bse_sim.recommend import recommend
+    rec = recommend(200, 50, energies=(3, 20), n=3000)
+    assert rec.detectable and rec.E_keV == 20
+    assert rec.dwell_ns > 0 and rec.without_filter_ns >= rec.dwell_ns
