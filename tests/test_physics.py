@@ -1,0 +1,50 @@
+import numpy as np
+import pytest
+
+from bse_sim import kanaya_okayama_range, simulate
+from bse_sim.geometry import Layer, Sample, bulk, buried_line
+
+
+def reuter(Z):
+    return -0.0254 + 0.016 * Z - 1.86e-4 * Z**2 + 8.3e-7 * Z**3
+
+
+@pytest.mark.parametrize("el,Z,tol", [("C", 6, 0.02), ("Si", 14, 0.025), ("Cu", 29, 0.04)])
+def test_bse_yield_matches_experiment(el, Z, tol):
+    assert abs(simulate(bulk(el), 20, n=8000).eta() - reuter(Z)) < tol
+
+
+def test_yield_increases_with_Z():
+    etas = [simulate(bulk(m), 15, n=6000).eta() for m in ["C", "Si", "Cu", "W"]]
+    assert etas == sorted(etas)
+
+
+def test_penetration_below_kanaya_okayama():
+    r = simulate(bulk("Si"), 10, n=4000)
+    assert 0.6 < r.zmax.max() / kanaya_okayama_range("Si", 10) < 1.05
+
+
+def test_big_box_equals_bulk():
+    a = simulate(bulk("W"), 10, n=4000, seed=3).eta()
+    b = simulate(buried_line(0, width=1e4, height=1e4, line="W"), 10, n=4000, seed=3).eta()
+    assert a == b
+
+
+def test_out_of_range_line_is_invisible():
+    # 5 keV electrons cannot reach a line 1 um down in Si
+    a = simulate(bulk("Si"), 5, n=4000, seed=5).eta()
+    b = simulate(buried_line(1000), 5, n=4000, seed=5).eta()
+    assert a == b
+
+
+def test_shallow_line_is_bright():
+    bg = simulate(bulk("Si"), 10, n=4000).eta()
+    on = simulate(buried_line(25), 10, n=4000).eta()
+    assert on > bg + 0.1
+
+
+def test_layered_material_lookup():
+    s = Sample([Layer("SiO2", 100), Layer("Si", np.inf)])
+    assert s.material_at(0, 0, 50) == "SiO2"
+    assert s.material_at(0, 0, 150) == "Si"
+    assert s.material_at(0, 0, -1) is None
