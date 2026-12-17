@@ -40,6 +40,8 @@ PYTHONPATH=. python scripts/linescan_buried_line.py  # W line in Si, 4 depths x 
 PYTHONPATH=. python scripts/detectability_map.py     # energy x depth maps, ~6 min (--quick: ~1 min)
 PYTHONPATH=. python scripts/edge_precision.py         # line position precision, ~2 min
 PYTHONPATH=. python scripts/size_sweep.py             # 10-100 nm lines, ~1 min
+PYTHONPATH=. python scripts/se_vs_bse.py              # SE vs BSE detectability, ~1 min
+PYTHONPATH=. python scripts/calibrate_se.py          # refit SE parameters, ~2 min
 PYTHONPATH=. python scripts/calibrate.py             # refit heavy-element screening factors
 ```
 
@@ -112,6 +114,30 @@ interaction volume keeps the contrast up.
 | 100 nm | 15 keV, 6,500 | 10 keV, 760 | 10 keV, 98 | 15 keV, 36 |
 | 300 nm | 15 keV, 400,000 | 20 keV, 26,000 | 20 keV, 1,100 | 20 keV, 170 |
 
+## Secondary electrons vs backscattered electrons
+
+![SE vs BSE](results/figures/se_vs_bse.png)
+
+Each step of every trajectory now also makes secondary electrons (SE): one per epsilon eV
+deposited, escaping with probability 0.5 exp(-z/lambda) from depth z (the semi-empirical
+model of Lin & Joy, Surf. Interface Anal. 37, 895 (2005), doi:10.1002/sia.2107). This counts
+both SE made by the beam on the way in (SE1) and SE made by backscattered electrons on the
+way out (SE2). `Result.delta()` is the SE yield; `evaluate()` also returns SE contrast and dose.
+
+- **Calibration** (`scripts/calibrate_se.py`, `results/figures/se_validation.png`): lambda is
+  taken from Lin & Joy's table and epsilon refitted so yields match their 20 keV values.
+  For Si, the energy dependence then follows their universal curve within ~15% from 5 to
+  30 keV. For heavy metals the two published references disagree by 3-4x at 20 keV, and the
+  model reads ~2x high at 2 keV, so W/Cu/Au SE yields are uncertain. That matters little
+  here: SE escape from the top 1-3 nm, which is silicon for every buried line.
+  SiO2 and Si3N4 SE parameters are typical values, not calibrated.
+- **Result**: SE see a buried line only second-hand, through the extra BSE leaving above it,
+  so SE contrast is 3-4x weaker. With ideal detectors, imaging a buried W line with SE
+  needs 10-20x the dose that BSE needs, at every depth. The SE line scan is about as sharp
+  as the BSE one.
+- Not modelled: SE from the chamber or pole piece (SE3), detector collection geometry,
+  and charging, which changes SE yields strongly on insulators.
+
 ## Settings advisor
 
 The simulator as a digital twin that picks imaging settings before you image:
@@ -150,4 +176,4 @@ coming from the 10 nm template sampling.
 ## Limits
 
 Amorphous targets only (no channeling), normal incidence by default, ideal detector
-collecting every BSE, no secondary electrons, no charging.
+collecting every BSE, simple semi-empirical secondary electrons (no SE cascade), no charging.

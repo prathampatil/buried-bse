@@ -138,13 +138,20 @@
     <p>Detection uses Poisson statistics on the counted BSE, and the Rose criterion: a feature is visible when its
     contrast-to-noise ratio reaches 5. Feature and background runs share random numbers electron by electron,
     so tiny contrasts from deep features are measured with little Monte Carlo noise.</p>
-    <p style="margin-bottom:0"><b>Not modelled:</b> crystal channeling, secondary electrons, charging, detector
+    <p style="margin-bottom:0"><b>Not modelled:</b> crystal channeling, the full secondary-electron cascade, charging, detector
     geometry (an efficiency factor stands in for it), and sample tilt. Line profiles on this page use 2,000
     electrons per beam position; the maps use 20,000.</p>
   </div>
   <div class="imgs" style="margin-top:16px">
     <img src="img/validation.png" alt="Simulated backscatter yields compared with experiment, and penetration depth compared with the Kanaya-Okayama range">
     <img src="img/precision.png" alt="Precision of the line position measurement against beam energy">
+  </div>
+  <div class="card" style="margin-top:16px">
+    <p class="panel-title">Why backscattered and not secondary electrons?</p>
+    <p style="margin-top:0">Secondary electrons escape only from the top few nanometres, so they see a buried line
+    only through the extra backscattered electrons leaving above it. In the simulation their contrast is 3–4× weaker,
+    and they need 10–20× more dose to show the same W line, at every depth (semi-empirical SE model after Lin &amp; Joy 2005).</p>
+    <img src="img/se_vs_bse.png" alt="Electrons per pixel needed with secondary versus backscattered electrons, and normalised line scans" style="width:100%;border:1px solid var(--line);border-radius:8px">
   </div>
 </section>
 

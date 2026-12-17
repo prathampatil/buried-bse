@@ -79,3 +79,18 @@ def test_recommender_picks_reachable_energy():
     rec = recommend(200, 50, energies=(3, 20), n=3000)
     assert rec.detectable and rec.E_keV == 20
     assert rec.dwell_ns > 0 and rec.without_filter_ns >= rec.dwell_ns
+
+
+def test_se_yield_si_matches_lin_joy():
+    # Lin & Joy (2005) Table 1: Si delta = 0.08 at 20 keV
+    assert abs(simulate(bulk("Si"), 20, n=6000).delta() - 0.08) < 0.01
+
+
+def test_se_rises_at_low_energy():
+    assert simulate(bulk("Si"), 5, n=3000).delta() > simulate(bulk("Si"), 20, n=3000).delta()
+
+
+def test_buried_line_se_needs_more_dose_than_bse():
+    from bse_sim.detect import evaluate
+    r = evaluate(bulk("Si"), buried_line(50), 10, n=4000, windows=[])
+    assert 0 < r.se_contrast < r.contrast and r.n_min_se > r.n_min
